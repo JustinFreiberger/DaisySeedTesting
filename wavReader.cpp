@@ -1,3 +1,4 @@
+#include <ios>
 #include <iostream>
 #include <fstream>
 #include <cmath>
@@ -29,13 +30,18 @@ const std::string subchunk2Id = "data";
 const std::string subchunk2Size = "----";
 
 // generate a sine wave at the beginning of "time" in seconds for the length of "duration" in seconds
-void sineWaveWriter(float amplitude, float frequency, int time, int duration, std::streampos dataStartingPtr, std::ofstream& file){
+void sineWaveWriter(float amplitude, float frequency, float time, int duration, std::streampos dataStartingPtr, std::ofstream& file){
+    // offset the data pointer, to write after a certain length into data 
     std::vector<int32_t> buffer(sampleRate);
-
+    std::streamoff bytesPerFrame = numChannels * (bitsPerSample / 8); //every frame of sound data has this many bytes
+    std::streamoff timeOffset = static_cast<std::streamoff>(time * sampleRate); // this many frames are within the time
+    std::streampos writePos = dataStartingPtr + bytesPerFrame * timeOffset;
+    
+    // write sine wave calculation into the data chunk
     int i = 0;
     while (i < duration){
         
-        for (int n = 0; n<sampleRate; n++){
+        for (int n = 0; n < sampleRate; n++){
             double raw = amplitude * std::sin(2 * PI * frequency * n / sampleRate);
             raw +=  amplitude * std::sin(2 * PI * frequency * 2 / 3 * n / sampleRate);
             raw +=  amplitude * std::sin(2 * PI * frequency * 0.5 * n / sampleRate);
@@ -46,11 +52,11 @@ void sineWaveWriter(float amplitude, float frequency, int time, int duration, st
     }
 }
 
-void intByteCaster(std::ofstream& file, const int intValues, int byteSize){
+void intByteCaster(std::ofstream& file, int intValues, int byteSize){
     file.write(reinterpret_cast<const char*>(&intValues), byteSize);
 }
 
-void dataSizeWriter(std::ofstream& file, const std::streampos dataStartPos, const std::streampos dataEndPos){
+void dataSizeWriter(std::ofstream& file, std::streampos dataStartPos, std::streampos dataEndPos){
     uint32_t calcChunkSize = static_cast<uint32_t>(dataEndPos - std::streamoff(8));
     uint32_t calcSubChunk2Size = static_cast<uint32_t>(dataEndPos - dataStartPos);
     file.seekp(4);
@@ -93,6 +99,8 @@ int main(){
     sineWaveWriter(0.3, 840.0, 0, 1, preDataPos, file);
     sineWaveWriter(0.3, 1260.0, 0, 1, preDataPos, file);
     sineWaveWriter(0.2, 1410.0, 0, 1, preDataPos, file);
+
+    file.seekp(std::ios::end);
     const std::streampos postDataPos = file.tellp();
     
     dataSizeWriter(file, preDataPos, postDataPos);
