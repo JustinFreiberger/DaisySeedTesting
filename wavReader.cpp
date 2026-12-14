@@ -30,26 +30,33 @@ const std::string subchunk2Id = "data";
 const std::string subchunk2Size = "----";
 
 // generate a sine wave at the beginning of "time" in seconds for the length of "duration" in seconds
-void sineWaveWriter(float amplitude, float frequency, float time, int duration, std::streampos dataStartingPtr, std::ofstream& file){
+void sineWaveWriter(float amplitude, float frequency, float time, float duration,
+                    std::streampos dataStartingPtr, std::ofstream& file){
     // offset the data pointer, to write after a certain length into data 
-    std::vector<int32_t> buffer(sampleRate);
     std::streamoff bytesPerFrame = numChannels * (bitsPerSample / 8); //every frame of sound data has this many bytes
     std::streamoff timeOffset = static_cast<std::streamoff>(time * sampleRate); // this many frames are within the time
     std::streampos writePos = dataStartingPtr + bytesPerFrame * timeOffset;
+    file.seekp(writePos);
     
     // write sine wave calculation into the data chunk
-    int i = 0;
-    while (i < duration){
-        
-        for (int n = 0; n < sampleRate; n++){
-            double raw = amplitude * std::sin(2 * PI * frequency * n / sampleRate);
-            raw +=  amplitude * std::sin(2 * PI * frequency * 2 / 3 * n / sampleRate);
-            raw +=  amplitude * std::sin(2 * PI * frequency * 0.5 * n / sampleRate);
-            buffer[n] = static_cast<int32_t>(raw * INT32_MAX);
+    std::vector<int32_t> buffer(sampleRate*numChannels);
+    int i = 0; // track the buffer location
+    for (int n = 0; n < static_cast<int>(static_cast<float>(sampleRate) * duration); ++n){
+        double raw = amplitude * std::sin(2 * PI * frequency * n / sampleRate);
+        raw +=  amplitude * std::sin(2 * PI * frequency * 2 / 3 * n / sampleRate);
+        raw +=  amplitude * std::sin(2 * PI * frequency * 0.5 * n / sampleRate);
+
+        // write the buffer every second to the dataChunk
+        for (int ch = 0; ch < numChannels; ++ch){
+            buffer[i++] = static_cast<int32_t>(raw * INT32_MAX);
         }
-        file.write(reinterpret_cast<const char*>(buffer.data()), buffer.size() * sizeof(int32_t));
-        ++i;
+        if (i == static_cast<int>(buffer.size())){
+            file.write(reinterpret_cast<const char*>(buffer.data()), buffer.size() * sizeof(int32_t));
+            i = 0;
+        }
     }
+    // write the unfinished seconds, I think it should cut off the random data at the end, not sure tho
+    if (i > 0){file.write(reinterpret_cast<const char*>(buffer.data()), i * sizeof(int32_t));}
 }
 
 void intByteCaster(std::ofstream& file, int intValues, int byteSize){
@@ -95,10 +102,10 @@ int main(){
     std::ofstream file = initWave(userFileName);
     const std::streampos preDataPos = file.tellp();
     // place a 3 second sineWave at the beginning of the wave file
-    sineWaveWriter(0.3, 420.0, 0, 1, preDataPos, file);
-    sineWaveWriter(0.3, 840.0, 0, 1, preDataPos, file);
-    sineWaveWriter(0.3, 1260.0, 0, 1, preDataPos, file);
-    sineWaveWriter(0.2, 1410.0, 0, 1, preDataPos, file);
+    sineWaveWriter(0.3f, 420.0f, 0.0f, 1, preDataPos, file);
+    sineWaveWriter(0.3f, 840.0f, 0.0f, 1, preDataPos, file);
+    sineWaveWriter(0.3f, 1260.0f, 0.0f, 1, preDataPos, file);
+    sineWaveWriter(0.2f, 1410.0f, 0.0f, 1, preDataPos, file);
 
     file.seekp(std::ios::end);
     const std::streampos postDataPos = file.tellp();
