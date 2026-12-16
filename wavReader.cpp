@@ -4,6 +4,7 @@
 #include <cmath>
 #include <vector>
 #include <cstdint>
+#include <stdexcept>
 
 // user input
 const int resolution = 32;
@@ -31,7 +32,7 @@ const std::string subchunk2Size = "----";
 
 // generate a sine wave at the beginning of "time" in seconds for the length of "duration" in seconds
 void sineWaveWriter(float amplitude, float frequency, float time, float duration,
-                    std::streampos dataStartingPtr, std::ofstream& file){
+                    std::streampos dataStartingPtr, std::iostream& file){
     // offset the data pointer, to write after a certain length into data 
     std::streamoff bytesPerFrame = numChannels * (bitsPerSample / 8); //every frame of sound data has this many bytes
     std::streamoff timeOffset = static_cast<std::streamoff>(time * sampleRate); // this many frames are within the time
@@ -59,11 +60,12 @@ void sineWaveWriter(float amplitude, float frequency, float time, float duration
     if (i > 0){file.write(reinterpret_cast<const char*>(buffer.data()), i * sizeof(int32_t));}
 }
 
-void intByteCaster(std::ofstream& file, int intValues, int byteSize){
+void intByteCaster(std::ostream& file, int intValues, int byteSize){
     file.write(reinterpret_cast<const char*>(&intValues), byteSize);
 }
 
-void dataSizeWriter(std::ofstream& file, std::streampos dataStartPos, std::streampos dataEndPos){
+// writes the size of the data chunk to the two nessecary positions
+void dataSizeWriter(std::ostream& file, std::streampos dataStartPos, std::streampos dataEndPos){
     uint32_t calcChunkSize = static_cast<uint32_t>(dataEndPos - std::streamoff(8));
     uint32_t calcSubChunk2Size = static_cast<uint32_t>(dataEndPos - dataStartPos);
     file.seekp(4);
@@ -72,9 +74,9 @@ void dataSizeWriter(std::ofstream& file, std::streampos dataStartPos, std::strea
     intByteCaster(file, calcSubChunk2Size, 4);
 }
 
-std::ofstream initWave(const std::string& fileName){
-    std::ofstream file;
-    file.open(fileName, std::ios::binary);
+std::fstream initWave(const std::string& fileName){
+    std::fstream file;
+    file.open(fileName, std::ios::binary | std::ios::in | std::ios::out | std::ios::trunc);
     if (!file.is_open()){
         throw std::runtime_error("Couldnt create output file, check if file is locked!\n");
     } else {
@@ -99,15 +101,16 @@ std::ofstream initWave(const std::string& fileName){
 
 int main(){
     std::cout << "hello you are genereating a file\n";
-    std::ofstream file = initWave(userFileName);
+    std::fstream file = initWave(userFileName);
     const std::streampos preDataPos = file.tellp();
+
     // place a 3 second sineWave at the beginning of the wave file
     sineWaveWriter(0.3f, 420.0f, 0.0f, 1, preDataPos, file);
     sineWaveWriter(0.3f, 840.0f, 0.0f, 1, preDataPos, file);
     sineWaveWriter(0.3f, 1260.0f, 0.0f, 1, preDataPos, file);
     sineWaveWriter(0.2f, 1410.0f, 0.0f, 1, preDataPos, file);
 
-    file.seekp(std::ios::end);
+    file.seekp(0, std::ios::end);
     const std::streampos postDataPos = file.tellp();
     
     dataSizeWriter(file, preDataPos, postDataPos);
